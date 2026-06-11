@@ -47,10 +47,10 @@ pub(crate) struct ParquetReadOptions {
     #[builder(default = DEFAULT_RANGE_FETCH_CONCURRENCY)]
     pub(crate) range_fetch_concurrency: usize,
     /// Whether to preload the column index when reading Parquet metadata.
-    #[builder(default = true)]
+    #[builder(default = false)]
     pub(crate) preload_column_index: bool,
     /// Whether to preload the offset index when reading Parquet metadata.
-    #[builder(default = true)]
+    #[builder(default = false)]
     pub(crate) preload_offset_index: bool,
     /// Whether to preload the page index when reading Parquet metadata.
     #[builder(default = false)]

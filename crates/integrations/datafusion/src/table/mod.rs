@@ -315,14 +315,17 @@ impl TableProvider for IcebergStaticTableProvider {
         limit: Option<usize>,
     ) -> DFResult<Arc<dyn ExecutionPlan>> {
         // Use cached table (no refresh)
-        Ok(Arc::new(IcebergTableScan::new(
+        let scan = IcebergTableScan::new(
             self.table.clone(),
             self.snapshot_id,
             self.schema.clone(),
             projection,
             filters,
             limit,
-        )))
+        );
+        // Disable range coalescing — read only exact bytes needed.
+        let scan = scan.with_range_coalesce_bytes(0);
+        Ok(Arc::new(scan))
     }
 
     fn supports_filters_pushdown(

@@ -61,6 +61,7 @@ pub struct TableScanBuilder<'a> {
     concurrency_limit_manifest_files: usize,
     row_group_filtering_enabled: bool,
     row_selection_enabled: bool,
+    range_coalesce_bytes: Option<u64>,
 }
 
 impl<'a> TableScanBuilder<'a> {
@@ -79,6 +80,7 @@ impl<'a> TableScanBuilder<'a> {
             concurrency_limit_manifest_files: num_cpus,
             row_group_filtering_enabled: true,
             row_selection_enabled: false,
+            range_coalesce_bytes: None,
         }
     }
 
@@ -185,6 +187,16 @@ impl<'a> TableScanBuilder<'a> {
         self
     }
 
+    /// Sets the gap threshold for merging nearby byte ranges into a single
+    /// request when reading Parquet files. Ranges with gaps smaller than this
+    /// value will be coalesced. Set to 0 to disable coalescing.
+    ///
+    /// Defaults to 1 MiB (the iceberg ArrowReader default).
+    pub fn with_range_coalesce_bytes(mut self, range_coalesce_bytes: u64) -> Self {
+        self.range_coalesce_bytes = Some(range_coalesce_bytes);
+        self
+    }
+
     /// Build the table scan.
     pub fn build(self) -> Result<TableScan> {
         let snapshot = match self.snapshot_id {
@@ -211,6 +223,7 @@ impl<'a> TableScanBuilder<'a> {
                         concurrency_limit_manifest_files: self.concurrency_limit_manifest_files,
                         row_group_filtering_enabled: self.row_group_filtering_enabled,
                         row_selection_enabled: self.row_selection_enabled,
+                        range_coalesce_bytes: self.range_coalesce_bytes,
                         runtime: self.table.runtime().clone(),
                     });
                 };
@@ -305,6 +318,7 @@ impl<'a> TableScanBuilder<'a> {
             concurrency_limit_manifest_files: self.concurrency_limit_manifest_files,
             row_group_filtering_enabled: self.row_group_filtering_enabled,
             row_selection_enabled: self.row_selection_enabled,
+            range_coalesce_bytes: self.range_coalesce_bytes,
             runtime: self.table.runtime().clone(),
         })
     }
@@ -334,6 +348,7 @@ pub struct TableScan {
 
     row_group_filtering_enabled: bool,
     row_selection_enabled: bool,
+    range_coalesce_bytes: Option<u64>,
 
     runtime: Runtime,
 }
@@ -467,6 +482,11 @@ impl TableScan {
                 .with_data_file_concurrency_limit(self.concurrency_limit_data_files)
                 .with_row_group_filtering_enabled(self.row_group_filtering_enabled)
                 .with_row_selection_enabled(self.row_selection_enabled);
+
+        if let Some(range_coalesce_bytes) = self.range_coalesce_bytes {
+            arrow_reader_builder =
+                arrow_reader_builder.with_range_coalesce_bytes(range_coalesce_bytes);
+        }
 
         if let Some(batch_size) = self.batch_size {
             arrow_reader_builder = arrow_reader_builder.with_batch_size(batch_size);

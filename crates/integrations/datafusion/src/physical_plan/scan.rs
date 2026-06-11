@@ -53,6 +53,8 @@ pub struct IcebergTableScan {
     predicates: Option<Predicate>,
     /// Optional limit on the number of rows to return
     limit: Option<usize>,
+    /// Optional override for range coalesce bytes
+    range_coalesce_bytes: Option<u64>,
 }
 
 impl IcebergTableScan {
@@ -80,7 +82,15 @@ impl IcebergTableScan {
             projection,
             predicates,
             limit,
+            range_coalesce_bytes: None,
         }
+    }
+
+    /// Set the range coalesce bytes for parquet reads.
+    /// Set to 0 to disable coalescing (read only the exact bytes needed).
+    pub fn with_range_coalesce_bytes(mut self, bytes: u64) -> Self {
+        self.range_coalesce_bytes = Some(bytes);
+        self
     }
 
     pub fn table(&self) -> &Table {
@@ -151,6 +161,7 @@ impl ExecutionPlan for IcebergTableScan {
             self.snapshot_id,
             self.projection.clone(),
             self.predicates.clone(),
+            self.range_coalesce_bytes,
         );
         let stream = futures::stream::once(fut).try_flatten();
 
@@ -214,6 +225,7 @@ async fn get_batch_stream(
     snapshot_id: Option<i64>,
     column_names: Option<Vec<String>>,
     predicates: Option<Predicate>,
+    range_coalesce_bytes: Option<u64>,
 ) -> DFResult<Pin<Box<dyn Stream<Item = DFResult<RecordBatch>> + Send>>> {
     let scan_builder = match snapshot_id {
         Some(snapshot_id) => table.scan().snapshot_id(snapshot_id),
@@ -226,6 +238,9 @@ async fn get_batch_stream(
     };
     if let Some(pred) = predicates {
         scan_builder = scan_builder.with_filter(pred);
+    }
+    if let Some(coalesce) = range_coalesce_bytes {
+        scan_builder = scan_builder.with_range_coalesce_bytes(coalesce);
     }
     let table_scan = scan_builder.build().map_err(to_datafusion_error)?;
 
